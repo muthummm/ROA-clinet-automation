@@ -10,7 +10,7 @@
 import pytest
 
 from flows import (onboarding_active_license_multi_state, onboarding_multi_state, onboarding_register_team,
-                   onboarding_tagged_sponsor, onboarding_without_sponsor_and_team)
+                   onboarding_register_team_admin, onboarding_tagged_sponsor, onboarding_without_sponsor_and_team)
 
 
 # Test case 1: Onboarding without Sponsor and Team
@@ -46,3 +46,10 @@ def test_04_onboarding_tagged_sponsor_no_team(page, steps, tc):
 @pytest.mark.testcases("agent_onboarding_register_team.csv")
 def test_05_onboarding_register_standard_team(page, steps, tc):
     onboarding_register_team.run(page, steps, tc)
+
+
+# Test case 6: Agent onboarding (no sponsor, register a Standard Team as Team Admin)
+@pytest.mark.title("Agent onboarding (no sponsor, register a Standard Team as Team Admin)")
+@pytest.mark.testcases("agent_onboarding_register_team_admin.csv")
+def test_06_onboarding_register_standard_team_admin(page, steps, tc):
+    onboarding_register_team_admin.run(page, steps, tc)

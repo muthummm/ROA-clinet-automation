@@ -21,12 +21,14 @@ tests/
                       test_03  same as test_02 with an active license
                       test_04  Agent onboarding (happy flow with tagged sponsor by own & no Team selected)
                       test_05  Agent onboarding (no sponsor, register a Standard Team as Team Leader)
+                      test_06  Agent onboarding (no sponsor, register a Standard Team as Team Admin)
 flows/               the sub test cases of each main test case
    common.py                               stages shared by all test cases
    onboarding_without_sponsor_and_team.py  test_01
    onboarding_multi_state.py               test_02 (+ the base of test_03 / 04 / 05)
-   onboarding_active_license_multi_state.py, onboarding_tagged_sponsor.py, onboarding_register_team.py
-   team_registration.py                    team pages used by test_05
+   onboarding_active_license_multi_state.py, onboarding_tagged_sponsor.py, onboarding_register_team.py,
+   onboarding_register_team_admin.py
+   team_registration.py                    team pages used by test_05 / test_06
 test_cases/          one sheet per main test case (TC ID, Stage, Scenario, Expected, Priority)
 testcase_tracker.py  links each `with tc("TC_AO_001"):` block to a row of the sheet
 test_data/           files the tests upload (license_document.pdf, bugs_export.xlsx)

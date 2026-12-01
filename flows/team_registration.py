@@ -11,6 +11,26 @@ from pages.base_page import BasePage
 
 TEAM_FILE_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "test_data")
 CONFIRM_TITLE = "Confirm Standard Team Registration Request"
+ROLE_LABEL = {"leader": "Team Leader", "admin": "Team Admin"}
+ROLE_FIELDS = {"leader": "Team Lead", "admin": "Team Admin"}       # 'Team Lead Email' / 'Team Admin Email' ...
+
+
+def T(number, role=None):
+    """TC id. Test case 6 (Team Admin) has one extra test case (TC_AO_039), so 039+ are one higher."""
+    role = role or CURRENT["role"]
+    return f"TC_AO_{number + (1 if role == 'admin' and number >= 39 else 0):03d}"
+
+
+CURRENT = {"role": "leader"}
+
+
+def role_field(roa, suffix):
+    """Team Lead / Team Admin input (the app may name them team_lead.* or team_admin.*)."""
+    return roa.page.locator(f"input[name='team_data.team_lead.{suffix}'], input[name='team_data.team_admin.{suffix}']").first
+
+
+def role_radio(page, role):
+    return page.locator(f"input[type='radio'][value='{role}']").first
 
 
 def field(roa, name):
@@ -28,6 +48,8 @@ def digits(text):
 
 def register_standard_team(page, tc, user, roa):
     team = user["team"]
+    role = CURRENT["role"] = team.get("role", "leader")
+    label, fields = ROLE_LABEL[role], ROLE_FIELDS[role]
 
     with tc("TC_AO_028"):
         tc.see("Are you a part of a team?", "Let us know if you are joining ROA as part of a team.", "Yes", "No",
@@ -122,25 +144,35 @@ def register_standard_team(page, tc, user, roa):
         card = page.locator("div").filter(has_text=team["file"]).filter(has=page.locator("svg[color='#DB1264']")).last
         tc.see_element(card.locator("svg[color='#DB1264']"), "remove (X) icon on the file")
 
-    with tc("TC_AO_039"):
+    if role == "admin":
+        with tc("TC_AO_039"):
+            with tc.step("Select 'Team Admin' under 'Are you a Team Leader or Team Admin?'"):
+                roa.choose_radio("Team Admin")
+                page.wait_for_timeout(500)
+            tc.check(role_radio(page, "admin").is_checked(), "'Team Admin' selected", "not selected")
+            tc.check(not role_radio(page, "leader").is_checked(), "'Team Leader' unselected", "still selected")
+            tc.see("First Name", "Last Name", "Team Admin Email", "Team Admin Phone Number", "Team Admin License #",
+                   "Team Admin Primary State")
+            check_role_prefilled(tc, roa, user, fields)
+
+    with tc(T(39)):
         with tc.step(f"Enter Team Name '{team['name']}', City '{team['city']}', MLS '{team['mls']}', website, "
-                     "keep Team Leader, click 'Next'"):
+                     f"role '{label}', click 'Next'"):
             fill_team_form(roa, user)
             roa.click(roa.next_button())
             roa.wait_visible(page.get_by_role("dialog").get_by_text(CONFIRM_TITLE))
-        tc.check(page.locator("input[type='radio'][value='leader']").first.is_checked(), "'Team Leader' selected",
-                 "not selected")
+        tc.check(role_radio(page, role).is_checked(), f"'{label}' selected", "not selected")
         tc.see(CONFIRM_TITLE)
 
     dialog = page.get_by_role("dialog")
-    with tc("TC_AO_040"):
+    with tc(T(40)):
         tc.see(CONFIRM_TITLE, "You have entered the details to", "Register your own team",
                "a team registration request will be submitted to the admin for approval",
                "you will not be able to edit the information", "Are you sure you want to proceed?", "Close",
                "Confirm", root=dialog)
         tc.see_element(dialog.locator("img[alt='closeIcon']"), "X icon")
 
-    with tc("TC_AO_041"):
+    with tc(T(41)):
         with tc.step("Click 'Close'"):
             roa.click(dialog.get_by_role("button", name="Close", exact=True))
             dialog.wait_for(state="hidden")
@@ -155,7 +187,7 @@ def register_standard_team(page, tc, user, roa):
         tc.see(team["file"])
         tc.check(field(roa, "team_data.identity").is_editable(), "Details can still be edited", "not editable")
 
-    with tc("TC_AO_042"):
+    with tc(T(42)):
         with tc.step("Click 'Next', then 'Confirm'"):
             roa.click(roa.next_button())
             roa.wait_visible(dialog.get_by_text(CONFIRM_TITLE))
@@ -165,7 +197,7 @@ def register_standard_team(page, tc, user, roa):
         tc.on_page("/roa-application/success", "ROA Application success page opens")
         tc.progress(70)
 
-    with tc("TC_AO_043"):
+    with tc(T(43)):
         tc.see("Congrats", user["full_name"], "Completed Your ROA Application", "making great progress",
                "provide your tax information", "Feel free to go back and view or edit any of your responses",
                "View/Edit Your Responses", "Continue: Tax Information")
@@ -180,24 +212,38 @@ def fill_team_form(roa, user):
         roa.select_dropdown_by_typing("City", team["city"])
     roa.select_dropdown_containing("MLS Membership(s)", team["mls"])
     roa.fill(field(roa, "team_data.website"), team["website"])
-    license_box = field(roa, "team_data.team_lead.primary_license_no")
+    license_box = role_field(roa, "primary_license_no")
     if license_box.input_value() == "":
         roa.fill(license_box, user["licenses"][0]["number"])
-    leader = roa.page.locator("input[type='radio'][value='leader']").first
-    if not leader.is_checked():
-        roa.choose_radio("Team Leader")
+    role = team.get("role", "leader")
+    if not role_radio(roa.page, role).is_checked():
+        roa.choose_radio(ROLE_LABEL[role])
+
+
+def check_role_prefilled(tc, roa, user, fields):
+    """Team Lead / Team Admin section shows the agent's own details."""
+    for suffix, expected, name in [("first_name", user["first_name"], "First Name"),
+                                   ("last_name", user["last_name"], "Last Name"),
+                                   ("email", user["email"], f"{fields} Email"),
+                                   ("primary_license_no", user["licenses"][0]["number"], f"{fields} License #")]:
+        value = role_field(roa, suffix).input_value()
+        tc.check(value == expected, f"{name} prefilled '{expected}'", f"shows '{value}'")
+    phone = role_field(roa, "phone_number").input_value()
+    tc.check(digits(phone).endswith(user["phone_number"]), f"{fields} Phone Number prefilled", f"shows '{phone}'")
+    state = role_field(roa, "primary_state").input_value()
+    tc.check(state != "", f"{fields} Primary State prefilled", "empty")
 
 
 def tax_intro(page, tc):
     """'Tax Information Details' page (step 1) -> Next -> Substitute W-9 form (step 2)."""
     tax = BasePage(page)
-    with tc("TC_AO_045"):
+    with tc(T(45)):
         tc.on_page("/tax-information/step-1", "'Tax Information Details' page opens")
         tc.see("Tax Information Details", "To comply with IRS regulations", "Why do we need this?", "$600",
                "prevents delays in receiving future payments", "This form is designed with your security in mind", "encrypted", "Next")
         tc.progress(70)
 
-    with tc("TC_AO_046"):
+    with tc(T(46)):
         with tc.step("Click 'Next'"):
             tax.click_next()
         tc.on_page("/tax-information/step-2", "'Substitute W-9 Form' page opens")

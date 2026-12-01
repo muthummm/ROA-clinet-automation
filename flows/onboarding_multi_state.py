@@ -43,7 +43,8 @@ def run(page, steps, tc, license_status=NEWLY_LICENSED_WITH_NUMBER, licenses=MUL
     user["license_status"] = license_status
     user["sponsor"] = sponsor
     user["team"] = {**team, "name": f"{team['name']} {user['phone_number'][-4:]}"} if team else None
-    later = SHIFT + (15 if team else 0)              # shift of the stages after the ROA Application
+    extra = (16 if team.get("role") == "admin" else 15) if team else 0   # team pages add 15 (Team Admin: 16)
+    later = SHIFT + extra                            # shift of the stages after the ROA Application
     # a license number can be registered only once -> sheet number + this user's phone suffix (new every run)
     user["licenses"] = [{**lic, "number": f"{lic['number']}-{user['phone_number'][-4:]}"} for lic in licenses]
     steps.user = user                              # saved to created_users.csv
@@ -66,7 +67,7 @@ def run(page, steps, tc, license_status=NEWLY_LICENSED_WITH_NUMBER, licenses=MUL
     with steps("Setup Your ROA Email"):
         roa_email(page, tc, user, shift=later)
     with steps("Transfer License"):
-        transfer_license(page, tc, user, no_newly_licensed_tag, tshift=15 if team else 0)
+        transfer_license(page, tc, user, no_newly_licensed_tag, tshift=extra)
 
     failed = tc.failed_ids()
     assert not failed, f"{len(failed)} test case(s) failed: {', '.join(failed)}"
@@ -139,6 +140,7 @@ def roa_application(page, tc, user):
             roa.select_board_option(2, alaska["board"])
         with tc.step(f"Select Alaska MLS '{alaska['mls']}' (not active with ROA)"):
             roa.select_board_option(3, alaska["mls"])
+            settle_boards(roa, states=["Alaska"])           # a late page refresh can wipe a choice
         tc.see(alaska["board"], alaska["mls"], "is not currently active with ROA", "You can continue signing up")
         warnings = page.get_by_text("is not currently active with ROA").count()
         tc.check(warnings >= 2, "Warning under the Board and under the MLS", f"{warnings} warning(s)")
@@ -149,6 +151,7 @@ def roa_application(page, tc, user):
         with tc.step(f"Select Alabama Board '{alabama['board']}' and MLS '{alabama['mls']}'"):
             roa.select_board_option(0, alabama["board"])
             roa.select_board_option(1, alabama["mls"])
+            settle_boards(roa)
         tc.see(alabama["board"], alabama["mls"], alaska["board"], alaska["mls"])
         with tc.step("Click 'Next'"):
             roa.fill_and_next(lambda: select_missing_boards(roa))       # picks again what got wiped
@@ -160,7 +163,7 @@ def roa_application(page, tc, user):
         roa_sponsor_video(page, tc, roa, shift=SHIFT)                           # TC_AO_025
         roa_no_sponsor(tc, roa, shift=SHIFT)                                    # TC_AO_026, TC_AO_027
         register_standard_team(page, tc, user, roa)                             # TC_AO_028 ... TC_AO_043
-        roa_continue_to_tax(tc, roa, shift=17)                                  # TC_AO_044
+        roa_continue_to_tax(tc, roa, shift=17 + (user["team"].get("role") == "admin"))  # TC_AO_044 / 045
         return
     if user["sponsor"]:
         roa_tagged_sponsor_to_success(page, tc, user, roa)           # TC_AO_023 ... TC_AO_030
@@ -239,9 +242,22 @@ def roa_tagged_sponsor_to_success(page, tc, user, roa):
         tc.progress(70)
 
 
-def select_missing_boards(roa):
-    """Boards page: (re)select every Board and MLS that is not shown as a chosen value (dropdowns 0..3)."""
+def settle_boards(roa, states=None, rounds=2):
+    """Give the page a moment, then re-pick any Board / MLS a late page refresh wiped (max 2 rounds)."""
+    for _ in range(rounds):
+        roa.wait_until_ready(5_000)
+        roa.page.wait_for_timeout(800)
+        if not select_missing_boards(roa, states):
+            return
+
+
+def select_missing_boards(roa, states=None):
+    """Boards page: (re)select every Board and MLS that is not shown as a chosen value (dropdowns 0..3).
+    Returns True when something had to be selected again."""
+    again = False
     for i, state in enumerate(STATES):
+        if states and state not in states:
+            continue
         for j, kind in enumerate(["board", "mls"]):
             name = MULTI_STATE_BOARDS[state][kind]
             box = roa.page.locator("input[role='combobox']").nth(2 * i + j)
@@ -249,6 +265,8 @@ def select_missing_boards(roa):
             if chosen.count() == 0:
                 print(f"{state} {kind} '{name}' not selected any more, selecting again")
                 roa.select_board_option(2 * i + j, name)
+                again = True
+    return again
 
 
 # ============================================================
