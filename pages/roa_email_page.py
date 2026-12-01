@@ -49,5 +49,18 @@ class RoaEmailPage(BasePage):
         self.wait_for_page("/transfer-license")
 
     def choose_suggested_email(self):
-        self.select_first_option("Suggested ROA Email Address", close_after=False)
-        self.wait_visible(self.page.get_by_text("This email address is available!"))
+        available = self.page.get_by_text("This email address is available!")
+        for attempt in range(1, 4):
+            try:
+                self.select_first_option("Suggested ROA Email Address", close_after=False)
+                self.wait_visible(available)
+                break
+            except Exception:
+                if available.is_visible():
+                    break
+                if attempt == 3:
+                    raise
+                # the suggestions reload while the page is still loading and close the list -> open it again
+                print(f"Suggested ROA email not picked (attempt {attempt}), opening the list again")
+                self.page.keyboard.press("Escape")
+                self.wait_until_ready(5000)

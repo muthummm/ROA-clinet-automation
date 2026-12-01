@@ -9,7 +9,8 @@
 # ============================================================
 import pytest
 
-from flows import onboarding_multi_state, onboarding_without_sponsor_and_team
+from flows import (onboarding_active_license_multi_state, onboarding_multi_state, onboarding_register_team,
+                   onboarding_tagged_sponsor, onboarding_without_sponsor_and_team)
 
 
 # Test case 1: Onboarding without Sponsor and Team
@@ -24,3 +25,24 @@ def test_01_onboarding_without_sponsor_and_team(page, steps, tc):
 @pytest.mark.testcases("agent_onboarding_multi_state.csv")
 def test_02_onboarding_multi_state_without_sponsor_and_team(page, steps, tc):
     onboarding_multi_state.run(page, steps, tc)
+
+
+# Test case 3: Agent onboarding (happy flow without tagged sponsor & Team) - active license in Alabama + Alaska
+@pytest.mark.title("Agent onboarding (happy flow without tagged sponsor & Team) - Active license")
+@pytest.mark.testcases("agent_onboarding_active_license_multi_state.csv")
+def test_03_onboarding_active_license_without_sponsor_and_team(page, steps, tc):
+    onboarding_active_license_multi_state.run(page, steps, tc)
+
+
+# Test case 4: Agent onboarding (happy flow with tagged sponsor by own & no Team selected)
+@pytest.mark.title("Agent onboarding (happy flow with tagged sponsor by own & no Team selected)")
+@pytest.mark.testcases("agent_onboarding_tagged_sponsor.csv")
+def test_04_onboarding_tagged_sponsor_no_team(page, steps, tc):
+    onboarding_tagged_sponsor.run(page, steps, tc)
+
+
+# Test case 5: Agent onboarding (no sponsor, register a Standard Team as Team Leader)
+@pytest.mark.title("Agent onboarding (no sponsor, register a Standard Team as Team Leader)")
+@pytest.mark.testcases("agent_onboarding_register_team.csv")
+def test_05_onboarding_register_standard_team(page, steps, tc):
+    onboarding_register_team.run(page, steps, tc)

@@ -5,6 +5,7 @@
 # ============================================================
 import datetime as dt
 import re
+import time
 
 from config import OTP
 from dummy_data import ADDRESS, EMERGENCY_CONTACT, PREFERRED_NAME, PROFESSIONAL
@@ -181,6 +182,19 @@ def sign_ica(page, tc, user, shift=0):
     ica.continue_to_agent_tools()
 
 
+def is_enabled_within(locator, timeout_ms=10_000):
+    """True when the element is there and enabled within timeout_ms (checks every 0.25s)."""
+    end = time.time() + timeout_ms / 1000
+    while time.time() < end:
+        try:
+            if locator.count() and locator.first.is_enabled():
+                return True
+        except Exception:
+            pass
+        time.sleep(0.25)
+    return False
+
+
 def check_ica_preview(tc, page, ica, download):
     """'ICA Preview' popup: the document loads, Download gives a PDF, Close closes it."""
     preview = page.get_by_role("dialog")
@@ -188,10 +202,13 @@ def check_ica_preview(tc, page, ica, download):
     # the document is shown either in a PDF viewer or an embedded PDF frame
     document = preview.locator("[class*='rpv-core__page-layer'], [class*='rpv-core__inner-page'], "
                                ".rpv-core__text-layer, canvas, iframe[src], embed[src], object[data]")
-    tc.see_element(document, "ICA document in the preview", timeout=10_000)
-    if download:
+    # the PDF can load slowly -> this one element may take up to 30s (everything else: 10s)
+    tc.see_element(document, "ICA document in the preview", timeout=30_000)
+    download_button = preview.locator("button", has_text=re.compile(r"^\s*Download\s*$"))
+    if download and tc.check(is_enabled_within(download_button, 30_000), "'Download' is clickable",
+                             "still disabled after 30s (document not loaded)"):
         with tc.step("Click 'Download'"):
-            got = ica.click_and_catch(preview.locator("button", has_text=re.compile(r"^\s*Download\s*$")), 10_000)
+            got = ica.click_and_catch(download_button, 10_000)
         name = (got["download"].suggested_filename if got.get("download")
                 else got["page"].url[:100] if got.get("page") else "")
         if tc.check(bool(name), "Signed ICA PDF downloads", "nothing downloaded"):
@@ -368,6 +385,13 @@ def roa_personal_details(page, tc, user, roa, shift=0):
 
 def roa_formal_to_success(page, tc, user, roa, shift=0):
     """Formal actions, professional experience, no sponsor, not part of a team, success page."""
+    roa_formal_and_experience(page, tc, roa, shift)
+    roa_sponsor_video(page, tc, roa, shift)
+    roa_no_sponsor_to_success(page, tc, user, roa, shift)
+
+
+def roa_formal_and_experience(page, tc, roa, shift=0):
+    """Formal actions (No / No) and professional experience -> Sponsoring Agent page."""
     with tc(tid(19, shift)):
         with tc.step("Answer 'No' to formal complaint and license suspension, click 'Next'"):
             roa.formal_actions()
@@ -381,14 +405,26 @@ def roa_formal_to_success(page, tc, user, roa, shift=0):
         tc.on_page("/sponsoring-agent", "Sponsoring Agent page opens")
         tc.progress(55)
 
+
+def roa_sponsor_video(page, tc, roa, shift=0, extra_texts=()):
+    """The sponsor guidance video popup opens by itself; close it."""
     with tc(tid(21, shift)):
         popup = roa.sponsor_video_popup()
         tc.see_element(popup, "sponsor video popup (opens by itself)", timeout=10_000)
         tc.see("Find the Right Sponsor", root=popup)
         with tc.step("Close the video popup"):
             roa.close_sponsor_video()
-        tc.see("Learn More About Sponsorship")
+        tc.see("Learn More About Sponsorship", *extra_texts)
 
+
+def roa_no_sponsor_to_success(page, tc, user, roa, shift=0):
+    """Continue without a sponsor (two popups), not part of a team, success page."""
+    roa_no_sponsor(tc, roa, shift)
+    roa_not_part_of_team(tc, user, roa, shift)
+
+
+def roa_no_sponsor(tc, roa, shift=0):
+    """Leave the sponsor blank -> two confirm popups -> 'Are you a part of a team?' page."""
     with tc(tid(22, shift)):
         with tc.step("Leave sponsor blank, click 'Next'"):
             roa.next_without_sponsor()
@@ -401,6 +437,8 @@ def roa_formal_to_success(page, tc, user, roa, shift=0):
         tc.on_page("/part-of-team", "'Are you a part of a team?' page opens")
         tc.progress(60)
 
+
+def roa_not_part_of_team(tc, user, roa, shift=0):
     with tc(tid(24, shift)):
         with tc.step("Select 'No', click 'Next'"):
             roa.answer_radio("/part-of-team", "No")

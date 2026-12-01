@@ -43,6 +43,19 @@ def run_no(request):
     return request.param
 
 
+def windows_display_scale():
+    """Windows display scaling (1.5 = 150%). 1.0 when it cannot be read."""
+    try:
+        import ctypes
+        hdc = ctypes.windll.user32.GetDC(0)
+        physical = ctypes.windll.gdi32.GetDeviceCaps(hdc, 118)     # DESKTOPHORZRES: real pixels
+        logical = ctypes.windll.gdi32.GetDeviceCaps(hdc, 8)        # HORZRES: pixels after scaling
+        ctypes.windll.user32.ReleaseDC(0, hdc)
+        return physical / logical if logical else 1.0
+    except Exception:
+        return 1.0
+
+
 @pytest.fixture(scope="session")
 def browser_type_launch_args(browser_type_launch_args):
     # keep the page running at full speed when the visible window is minimized or behind other windows
@@ -50,12 +63,19 @@ def browser_type_launch_args(browser_type_launch_args):
     keep_running = ["--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding",
                     "--disable-background-timer-throttling"]
     args = list(browser_type_launch_args.get("args") or []) + keep_running
+    if not config.HEADLESS:
+        # visible window: fill the screen and zoom the whole browser out to config.ZOOM
+        # (Windows display scaling counts too: at 150% scaling, a 50% zoom draws at 0.75)
+        args += ["--start-maximized", f"--force-device-scale-factor={config.ZOOM * windows_display_scale():.3f}"]
     return {**browser_type_launch_args, "headless": config.HEADLESS, "args": args}
 
 
 @pytest.fixture(scope="session")
 def browser_context_args(browser_context_args):
-    return {**browser_context_args, "viewport": {"width": 1366, "height": 900}}
+    if not config.HEADLESS:
+        return {**browser_context_args, "no_viewport": True}       # page = the whole maximized window
+    # no window (HEADLESS=1): a page as big as a 1366x768 screen at the same zoom
+    return {**browser_context_args, "viewport": {"width": round(1366 / config.ZOOM), "height": round(680 / config.ZOOM)}}
 
 
 @pytest.fixture
@@ -234,11 +254,14 @@ def open_dashboard(path):
 
 def update_dashboard(pytest_config):
     """Copy failure screenshots, add this run to reports/history.json, rebuild reports/dashboard.html."""
-    reports = pytest_config.getoption("output") or "reports"
+    # playwright empties its --output folder (reports/artifacts) before every run,
+    # so the dashboard, history and saved screenshots live one level up in reports/
+    reports = os.path.join(os.path.dirname(__file__), "reports")
+    artifacts = pytest_config.getoption("output") or "reports/artifacts"
     os.makedirs(os.path.join(reports, "screenshots"), exist_ok=True)
     stamp = dt.datetime.now().strftime("%Y%m%d_%H%M%S")
     for i, r in enumerate(RESULTS, 1):
-        shot = os.path.join(reports, slugify(r["nodeid"]), "test-failed-1.png")
+        shot = os.path.join(artifacts, slugify(r["nodeid"]), "test-failed-1.png")
         if r["outcome"] != "passed" and os.path.exists(shot):
             name = f"screenshots/{stamp}_{i}.png"
             shutil.copy(shot, os.path.join(reports, name))
