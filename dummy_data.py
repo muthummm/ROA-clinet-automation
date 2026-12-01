@@ -44,6 +44,9 @@ TEAM = {"name": "QA testing team 001", "volume": "$0-$1M", "transactions": "0-3"
         "board": "Northeast Alabama Association of REALTORS", "mls": "muthu board lms",
         "website": "https://qa-testing-team.example.com", "file": "bugs_export.xlsx"}
 
+# test case 6: the same team registration as Team ADMIN (any pdf under 5 MB)
+TEAM_ADMIN = {**TEAM, "name": "QA testing team 002", "role": "admin", "file": "license_document.pdf"}
+
 # board + MLS per state (the Alaska ones are not active with ROA -> warning shown)
 MULTI_STATE_BOARDS = {
     "Alabama": {"board": "Northeast Alabama Association of REALTORS", "mls": "Greater Alabama MLS"},

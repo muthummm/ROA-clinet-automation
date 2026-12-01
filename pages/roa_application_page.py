@@ -74,6 +74,9 @@ class RoaApplicationPage(BasePage):
     def answer_radio(self, path, answer):
         """Pages with one question: pick the answer and click Next."""
         self.wait_for_page(path)
+        # a slow server can show the page a while before its answers are loaded -> wait for them (max 30s)
+        self.page.locator(f"//label[.//p[normalize-space()='{answer}']]").first.wait_for(state="visible",
+                                                                                          timeout=30_000)
         self.fill_and_next(lambda: self.choose_radio(answer))
 
     # ---------- license: agent with an active license ----------
