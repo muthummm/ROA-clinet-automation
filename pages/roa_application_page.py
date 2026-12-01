@@ -45,15 +45,8 @@ class RoaApplicationPage(BasePage):
 
         def fill_form():
             self.fill(self.input("preferred_name"), preferred_name)
-            date_box = self.page.locator("input[placeholder='MM/DD/YYYY']")
-            try:
-                date_box.click(timeout=10_000)
-            except Exception:
-                # something is covering the date box -> close it and open the calendar directly
-                print("Date box covered, opening calendar another way")
-                self.page.keyboard.press("Escape")
-                date_box.dispatch_event("click")
-            self.click(self.page.locator(f"div[role='option'][aria-label='{DATE_OF_BIRTH}']"))
+            self.page.keyboard.press("Escape")            # close anything that covers the date box
+            self.pick_exact_date(self.page.locator("input[placeholder='MM/DD/YYYY']"), *DATE_OF_BIRTH)
         self.fill_and_next(fill_form)
 
     def residential_address(self):
@@ -117,7 +110,7 @@ class RoaApplicationPage(BasePage):
         self.wait_visible(box).focus()
         self.page.keyboard.press("ArrowDown")
         option = self.page.locator("[role='option']", has_text=text).first
-        self.click(option)
+        self.pick_option(option)
         self.page.keyboard.press("Escape")
 
     # ---------- license: newly licensed agent WITHOUT a license number ----------
@@ -215,6 +208,53 @@ class RoaApplicationPage(BasePage):
 
         self.click(self.next_button())
         self.click(self.page.get_by_text("I acknowledge that I did not select any sponsor"))
+        old_url = self.page.url
+        self.confirm_popup()
+        self.wait_for_url_change(old_url)
+
+    # ---------- sponsoring agent: tag a sponsor ----------
+    def sponsor_search_box(self):
+        """'Search by Name, License Number or ROA Agent ID' (a dropdown you type into)."""
+        return self.page.locator("form input[role='combobox']").first
+
+    def search_sponsor(self, name):
+        """Type the name and wait for the matching agents. Returns the result options."""
+        # the sponsor video popup must be fully closed, else the typing goes to the page
+        # (a space can then press 'Next' and open the 'No Sponsor Selected' popup)
+        self.page.get_by_role("dialog").wait_for(state="hidden")
+        results = self.page.locator("[role='option']", has_text=name)
+        for attempt in range(1, 3):
+            box = self.wait_visible(self.sponsor_search_box())
+            box.focus()                              # focus, not click: the box has an overlay on top
+            self.page.wait_for_function("el => document.activeElement === el", arg=box.element_handle(),
+                                        timeout=5_000)
+            box.fill("")
+            box.press_sequentially(name, delay=40)
+            try:
+                self.wait_visible(results.first)
+                return results
+            except Exception:
+                if attempt == 2:
+                    raise
+                print(f"No sponsor results for '{name}' (attempt {attempt}), searching again")
+                self.page.keyboard.press("Escape")
+        return results
+
+    def select_sponsor(self, agent_id):
+        self.pick_option(self.page.locator("[role='option']", has_text=agent_id).first)
+
+    def selected_sponsor_card(self):
+        return self.page.locator("form div[role='group']").first
+
+    def next_with_sponsor(self):
+        """Click Next with a sponsor selected -> 'Confirm & Proceed : Sponsor Selected' popup."""
+        self.click(self.next_button())
+        self.wait_visible(self.page.get_by_role("dialog").get_by_text("I acknowledge that I am choosing this agent"))
+
+    def confirm_sponsor(self):
+        """Tick the acknowledgement + Confirm -> 'Are you a part of a team?' page."""
+        dialog = self.page.get_by_role("dialog")
+        self.click(dialog.get_by_text("I acknowledge that I am choosing this agent as my sponsor"))
         old_url = self.page.url
         self.confirm_popup()
         self.wait_for_url_change(old_url)

@@ -15,23 +15,31 @@ pages/             one file per screen of the website
    admin_login_page.py   admin site login (email + OTP)
    admin_agent_page.py   admin: find agent > Transfer now > Onboard Agent > check Active
 tests/
-   regression.py      main test cases only
-                      test_01 = 'Onboarding without Sponsor and Team' (happy flow)
-flows/
-   onboarding_without_sponsor_and_team.py   all sub test cases of test 1 (TC_AO_001 ... TC_AO_053)
-                      (newly licensed agent without license number, no sponsor, no team)
-test_cases/
-   agent_onboarding_happy_flow.csv   the test case sheet (TC ID, Stage, Scenario, Expected, Priority)
+   regression.py      main test cases only (one short function each)
+                      test_01  Onboarding without Sponsor and Team (newly licensed, no license number)
+                      test_02  Agent onboarding (happy flow without tagged sponsor & Team) - 2 states
+                      test_03  same as test_02 with an active license
+                      test_04  Agent onboarding (happy flow with tagged sponsor by own & no Team selected)
+                      test_05  Agent onboarding (no sponsor, register a Standard Team as Team Leader)
+flows/               the sub test cases of each main test case
+   common.py                               stages shared by all test cases
+   onboarding_without_sponsor_and_team.py  test_01
+   onboarding_multi_state.py               test_02 (+ the base of test_03 / 04 / 05)
+   onboarding_active_license_multi_state.py, onboarding_tagged_sponsor.py, onboarding_register_team.py
+   team_registration.py                    team pages used by test_05
+test_cases/          one sheet per main test case (TC ID, Stage, Scenario, Expected, Priority)
 testcase_tracker.py  links each `with tc("TC_AO_001"):` block to a row of the sheet
-test_data/           files the tests upload (license_document.pdf)
+test_data/           files the tests upload (license_document.pdf, bugs_export.xlsx)
 created_users.csv  list of every user the test created (with PASSED / FAILED)
 dashboard.py       builds reports/dashboard.html after each run (no need to touch)
 conftest.py        browser setup, steps, --users, result summary (no need to touch)
 pytest.ini         pytest options (no need to touch)
-reports/           dashboard.html, testcase_results.csv, screenshot when a test fails
+reports/           dashboard.html, history.json, testcase_results.csv, failure screenshots
 ```
 
 ## Run
+The test browser opens full screen and zoomed out to 50% so every page fits top to bottom
+(`ZOOM = 0.5` in `config.py`; 1 = normal size). Every element is waited for max 10 seconds (`DEFAULT_TIMEOUT`).
 
 ```powershell
 .\venv1\Scripts\activate
@@ -70,9 +78,13 @@ Debug a screen: `$env:TC_DUMP="1"; pytest` saves a screenshot + page text/HTML o
 
 ### Dashboard
 After every run `reports/dashboard.html` is created and opens in your browser:
-test case results (click Passed / Failed / Blocked / Skipped to filter, results per stage), pass/fail cards, time per step, trend of the last 30 runs, every run with its error and
-a screenshot when it failed. History is kept in `reports/history.json`
-(turn off auto-open with `OPEN_DASHBOARD = False` in `config.py`).
+- overall verdict and key numbers
+- **Needs attention**: each failure with its reason and screenshot (click the TC ID to jump to it)
+- one card per test case with its stages, and a stage comparison across test cases
+- **Details**: a tab per test case, status filters, search, every step and check
+- history of earlier runs, light / dark button
+
+History is kept in `reports/history.json` (turn off auto-open with `OPEN_DASHBOARD = False` in `config.py`).
 
 ## Add something new (3 steps)
 

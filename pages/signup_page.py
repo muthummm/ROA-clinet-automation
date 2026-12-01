@@ -21,6 +21,7 @@ class SignUpPage(BasePage):
         """Type the email, click Get started, wait for the 'Verify your email' popup."""
         self.fill(self.input("email"), email)
         otp_box = self.otp_boxes().first
+        busy = self.page.locator("button[type='submit'][data-loading], button[type='submit']:disabled")
         for attempt in range(1, 4):
             if otp_box.is_visible():
                 return                                   # popup opened late (slow server)
@@ -29,7 +30,15 @@ class SignUpPage(BasePage):
                 self.wait_visible(otp_box)
                 return
             except Exception:
-                print(f"OTP box did not show (attempt {attempt}), clicking Get started again")
+                pass
+            # 'Get started' still spinning = the server is still checking the email -> keep waiting (max 40s)
+            for _ in range(80):
+                if otp_box.is_visible():
+                    return
+                if busy.count() == 0:
+                    break
+                self.page.wait_for_timeout(500)
+            print(f"OTP box did not show (attempt {attempt}), clicking Get started again")
         raise AssertionError("'Verify your email' popup did not open")
 
     def verify_otp(self):

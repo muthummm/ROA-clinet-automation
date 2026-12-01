@@ -22,7 +22,16 @@ class PaymentPage(BasePage):
     def fill_card(self, user):
         self.wait_for_checkout()
         stripe = self.stripe()
-        self.fill(stripe.locator("#cardNumber"), CARD["number"])
+        # Stripe is an outside service: its card box can stay locked for a while -> up to 3 tries of 10s
+        number = stripe.locator("#cardNumber")
+        for attempt in range(1, 3):
+            try:
+                self.fill(number, CARD["number"])
+                break
+            except Exception:
+                print(f"Stripe card box not ready (attempt {attempt}), waiting")
+        else:
+            self.fill(number, CARD["number"])
         self.fill(stripe.locator("#cardExpiry"), CARD["expiry"])
         self.fill(stripe.locator("#cardCvc"), CARD["cvc"])
         self.fill(stripe.locator("#billingName"), user["full_name"])

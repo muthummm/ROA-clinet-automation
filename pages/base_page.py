@@ -4,6 +4,7 @@
 # Every action first WAITS until the element is visible.
 # ============================================================
 import datetime as dt
+import re
 import time
 
 from config import BASE_URL, DEFAULT_TIMEOUT, NAV_TIMEOUT, OTP
@@ -111,6 +112,15 @@ class BasePage:
         raise AssertionError(f"Could not submit form on {self.page.url}")
 
     # ---------- dropdowns / radio buttons ----------
+    def pick_option(self, option):
+        """Click a dropdown option. The open list sometimes keeps moving, so a normal click never lands
+        ('element is not stable') -> then send the click straight to the option."""
+        self.wait_visible(option)
+        try:
+            option.click(timeout=3_000)
+        except Exception:
+            option.dispatch_event("click", timeout=5_000)
+
     def dropdown(self, label):
         return self.page.locator(
             f"xpath=//label[contains(normalize-space(), \"{label}\")]/following::input[@role='combobox'][1]"
@@ -123,15 +133,24 @@ class BasePage:
     def select_dropdown(self, label, option, close_after=False):
         """Pick the option with exactly this text (opens the list again if it did not open)."""
         choice = self.page.get_by_role("option", name=option, exact=True)
+        box = self.dropdown(label)
         for attempt in range(1, 4):
-            self.open_dropdown(label)
+            if attempt == 1:
+                self.open_dropdown(label)
+            else:
+                # list did not open (options still loading from the server) -> type the name to open + filter it
+                self.page.keyboard.press("Escape")
+                self.wait_visible(box).click()
+                box.fill("")
+                box.press_sequentially(option, delay=30)
             try:
                 self.wait_visible(choice, 10_000)
                 break
             except Exception:
                 print(f"Dropdown '{label}' did not open (attempt {attempt}), trying again")
-                self.dropdown(label).click()
-        self.click(choice)
+        else:
+            raise AssertionError(f"Dropdown '{label}' never showed the option '{option}'")
+        self.pick_option(choice)
         if close_after:
             self.page.keyboard.press("Escape")
 
@@ -139,7 +158,8 @@ class BasePage:
         """Pick an option in a given dropdown (for pages with several dropdowns that have the same label)."""
         choice = self.page.get_by_role("option", name=option, exact=True)
         for attempt in range(1, 4):
-            self.wait_visible(box).focus()
+            self.wait_visible(box).scroll_into_view_if_needed()
+            box.focus()
             self.page.keyboard.press("ArrowDown")
             try:
                 self.wait_visible(choice, 5_000)
@@ -147,7 +167,7 @@ class BasePage:
             except Exception:
                 print(f"Dropdown did not open (attempt {attempt}), trying again")
                 box.click()
-        self.click(choice)
+        self.pick_option(choice)
 
     def select_dropdown_by_typing(self, label, option):
         """Long lists (City, Zip Code): type to filter, then pick the option."""
@@ -158,7 +178,7 @@ class BasePage:
         box.press_sequentially(option, delay=30)
         exact = self.page.get_by_role("option", name=option, exact=True)
         partial = self.page.locator("[role='option']", has_text=option)
-        self.click(exact.or_(partial).first)
+        self.pick_option(exact.or_(partial).first)
 
     def select_dropdown_containing(self, label, text):
         """Multi-select: pick the option that contains this text (skip if already picked)."""
@@ -166,12 +186,12 @@ class BasePage:
         self.wait_visible(self.page.locator("[role='option']").first)
         option = self.page.locator("[role='option']", has_text=text)
         if option.count():
-            option.first.click()
+            self.pick_option(option.first)
         self.page.keyboard.press("Escape")
 
     def select_first_option(self, label, close_after=True):
         self.open_dropdown(label)
-        self.click(self.page.locator("[role='option']").first)
+        self.pick_option(self.page.locator("[role='option']").first)
         if close_after:
             self.page.keyboard.press("Escape")
 
@@ -217,6 +237,33 @@ class BasePage:
         for i, digit in enumerate(OTP):
             self.fill(boxes.nth(i), digit)
 
+    def pick_exact_date(self, date_input, year, month, day):
+        """Calendar with month / year lists (e.g. Birthdate): open it, choose the year and month from
+        the lists, then click the day. The calendar opens at the latest allowed date, so typing or
+        fixed 'next month' clicks do not work."""
+        target = dt.date(year, month, day)
+        suffix = "th" if 11 <= day <= 13 else {1: "st", 2: "nd", 3: "rd"}.get(day % 10, "th")
+        label = f"Choose {target.strftime('%A, %B')} {day}{suffix}, {year}"
+        cal = self.page.locator(".react-datepicker")
+        self.click(date_input)
+        self.wait_visible(cal.first)
+        # year: open the list, scroll back until the year is listed (the list shows ~10 years at a time)
+        self.click(cal.locator(".react-datepicker__year-read-view").first)
+        year_option = cal.locator(".react-datepicker__year-option").filter(has_text=re.compile(rf"^\D*{year}\D*$"))
+        for _ in range(40):
+            if year_option.count():
+                break
+            cal.locator(".react-datepicker__navigation--years-previous").first.click()
+        self.click(year_option.first)
+        # month
+        self.click(cal.locator(".react-datepicker__month-read-view").first)
+        self.click(cal.locator(".react-datepicker__month-option", has_text=target.strftime("%B")).first)
+        # day
+        self.click(cal.locator(f"div[role='option'][aria-label='{label}']").first)
+        if cal.count():
+            self.page.keyboard.press("Escape")
+        return target.strftime("%m/%d/%Y")
+
     def pick_date(self, date_input, days_from_today):
         """Open the calendar and click the date (typing a date does not work)."""
         date = dt.date.today() + dt.timedelta(days=days_from_today)
@@ -229,6 +276,9 @@ class BasePage:
         for _ in range(60):
             if day_cell.count() and day_cell.first.is_visible():
                 day_cell.first.click()
+                # make sure the calendar is closed (an open calendar covers the fields below it)
+                if self.page.locator(".react-datepicker").count():
+                    self.page.keyboard.press("Escape")
                 return
             self.click(self.page.get_by_role("button", name="Next Month"))
         raise AssertionError(f"Date not found in calendar: {label}")

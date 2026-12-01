@@ -8,6 +8,10 @@ BASE_URL = "https://roa-onboarding-staging.vercel.app"
 # Run without a browser window:  $env:HEADLESS="1"; pytest
 HEADLESS = os.getenv("HEADLESS", "0") == "1"
 
+# Browser zoom (0.5 = 50% zoom-out, like Ctrl + minus): the test window fills the screen and
+# the whole page fits in it. 1 = normal size.
+ZOOM = 0.5
+
 # Open reports/dashboard.html in the browser after every run (False = only create the file)
 OPEN_DASHBOARD = True
 

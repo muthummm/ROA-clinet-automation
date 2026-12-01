@@ -10,8 +10,10 @@ class TaxInformationPage(BasePage):
         self.continue_to_ica()
 
     def open_w9_form(self):
-        self.wait_for_page("/tax-information/step-1")
-        self.click_next()
+        """'Tax Information Details' intro page (step 1) -> Next -> Substitute W-9 form (step 2)."""
+        self.wait_for_page("/tax-information/step-")
+        if "/tax-information/step-1" in self.page.url:
+            self.click_next()
         self.wait_for_page("/tax-information/step-2")
 
     def ssn_box(self):

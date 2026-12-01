@@ -9,7 +9,7 @@ from config import EMAIL_DOMAIN
 ADDRESS = {"line1": "123 Main Street", "line2": "Apt 4B", "city": "Birmingham", "state": "Alabama", "zip": "35203"}
 TAX_ADDRESS = {"line1": "123 Main Street", "city": "Yellow Bluff", "state": "Alabama", "zip": "36745"}   # W-9 form
 PRIMARY_STATE = "Alabama"
-DATE_OF_BIRTH = "Choose Sunday, October 31st, 2010"      # calendar day label
+DATE_OF_BIRTH = (1990, 1, 15)                         # 01/15/1990 (year, month, day) - from the sheet
 PREFERRED_NAME = "Asd"
 
 EMERGENCY_CONTACT = {"name": "John Smith", "phone": "3125550199", "email": "roa-test-001@mailinator.com"}
@@ -29,6 +29,21 @@ MULTI_STATE_LICENSES = [
     {"state": "Alaska", "type": "Salesperson", "number": "654321", "expiry_days_from_today": 400,
      "transfer_days_from_today": 14},                                                      # additional
 ]
+# test case 3: ACTIVE license in 2 states (transfer in 7 / 0 days as in the sheet; expiration is a FUTURE date, else the card shows 'Expired')
+ACTIVE_MULTI_STATE_LICENSES = [
+    {"state": "Alabama", "type": "Salesperson", "number": "DUMMY-LIC-000000", "expiry_days_from_today": 400,
+     "transfer_days_from_today": 7},                                                       # primary
+    {"state": "Alaska", "type": "Salesperson", "number": "DUMMY-LIC-033000", "expiry_days_from_today": 400,
+     "transfer_days_from_today": 0},                                                       # additional
+]
+# test case 4: sponsor to search for and tag (an existing ROA agent on staging)
+SPONSOR = {"name": "Emily Ellis", "agent_id": "ROA1126AL06998", "state": "Alabama", "license": "TEST-C272FD3A0874"}
+
+# test case 5: register a Standard Team as Team Leader (team name gets the run's phone suffix: unique)
+TEAM = {"name": "QA testing team 001", "volume": "$0-$1M", "transactions": "0-3", "city": "Yellow Bluff",
+        "board": "Northeast Alabama Association of REALTORS", "mls": "muthu board lms",
+        "website": "https://qa-testing-team.example.com", "file": "bugs_export.xlsx"}
+
 # board + MLS per state (the Alaska ones are not active with ROA -> warning shown)
 MULTI_STATE_BOARDS = {
     "Alabama": {"board": "Northeast Alabama Association of REALTORS", "mls": "Greater Alabama MLS"},
